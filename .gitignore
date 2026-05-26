@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+
+# YOLO model weights (auto-downloaded)
+*.pt
+
+# Large data
+raw video/
+output/
