@@ -10,6 +10,7 @@ from cutter import cut_and_concat
 from detector import detect_segments
 
 CONFIG_PATH = Path(__file__).parent / "config.json"
+VIDEO_EXTENSIONS = {".mov", ".mp4", ".avi", ".mkv", ".m4v", ".mts"}
 
 
 def load_config() -> dict:
@@ -19,16 +20,58 @@ def load_config() -> dict:
     return {}
 
 
+def process_file(input_path: Path, output: Path, args) -> int:
+    scale = int(args.resolution.lower().rstrip("p")) if args.resolution else None
+    t0 = time.time()
+
+    print(f"Input:  {input_path}")
+    print(f"Output: {output}")
+    print()
+
+    print("Phase 1: detecting swimmer in frames...")
+    segments = detect_segments(
+        input_path,
+        conf=args.conf,
+        sample_fps=args.sample_fps,
+        merge_gap=args.merge_gap,
+        min_segment=args.min_segment,
+        pad=args.pad,
+        model_name=args.model,
+    )
+    t_detect = time.time() - t0
+    print(f"  -> found {len(segments)} segment(s) in {t_detect:.1f}s")
+
+    if not segments:
+        print("No swimmer detected. Skipping.", file=sys.stderr)
+        print()
+        return 2
+
+    total_kept = sum(e - s for s, e in segments)
+    print(f"  -> total kept: {total_kept:.1f}s")
+    for i, (s, e) in enumerate(segments):
+        print(f"     [{i + 1:>3}] {s:7.2f} - {e:7.2f}   ({e - s:5.2f}s)")
+    print()
+
+    print("Phase 2: cutting and concatenating...")
+    cut_and_concat(input_path, segments, output, video_bitrate=args.bitrate, scale=scale)
+
+    elapsed = time.time() - t0
+    print(f"Done in {elapsed:.1f}s -> {output}")
+    print()
+    return 0
+
+
 def main() -> int:
     cfg = load_config()
 
     parser = argparse.ArgumentParser(
-        description="Auto-trim a swimming video to only the parts containing a person."
+        description="Auto-trim swimming videos to only the parts containing a person. "
+                    "Pass a single video file or a directory to batch-process all videos in it."
     )
-    parser.add_argument("input", type=Path, help="Path to input video")
+    parser.add_argument("input", type=Path, help="Path to input video or directory of videos")
     parser.add_argument(
         "-o", "--output", type=Path, default=None,
-        help="Output path (default: output/<input-stem>_trimmed.mp4)",
+        help="Output path or directory (default: output/)",
     )
     parser.add_argument("--conf", type=float, default=cfg.get("conf", 0.25),
                         help="YOLO confidence threshold")
@@ -53,45 +96,38 @@ def main() -> int:
         print(f"Error: input not found: {args.input}", file=sys.stderr)
         return 1
 
+    # Batch mode: input is a directory
+    if args.input.is_dir():
+        videos = sorted(
+            f for f in args.input.iterdir()
+            if f.is_file() and f.suffix.lower() in VIDEO_EXTENSIONS
+        )
+        if not videos:
+            print(f"No video files found in {args.input}", file=sys.stderr)
+            return 1
+
+        out_dir = args.output or Path("output")
+        print(f"Batch mode: {len(videos)} video(s) found in '{args.input}'")
+        print(f"Output dir: {out_dir}")
+        print("=" * 60)
+        print()
+
+        failed = []
+        for i, video in enumerate(videos):
+            print(f"[{i + 1}/{len(videos)}] {video.name}")
+            print("-" * 60)
+            output = out_dir / f"{video.stem}_trimmed.mp4"
+            rc = process_file(video, output, args)
+            if rc not in (0, 2):
+                failed.append(video.name)
+
+        print("=" * 60)
+        print(f"Batch complete: {len(videos) - len(failed)}/{len(videos)} succeeded.")
+        return 1 if failed else 0
+
+    # Single file mode
     output = args.output or Path("output") / f"{args.input.stem}_trimmed.mp4"
-
-    t0 = time.time()
-    print(f"Input:  {args.input}")
-    print(f"Output: {output}")
-    print()
-
-    print("Phase 1: detecting swimmer in frames...")
-    segments = detect_segments(
-        args.input,
-        conf=args.conf,
-        sample_fps=args.sample_fps,
-        merge_gap=args.merge_gap,
-        min_segment=args.min_segment,
-        pad=args.pad,
-        model_name=args.model,
-    )
-    t_detect = time.time() - t0
-    print(f"  -> found {len(segments)} segment(s) in {t_detect:.1f}s")
-
-    if not segments:
-        print("No swimmer detected. Nothing to output.", file=sys.stderr)
-        return 2
-
-    total_kept = sum(e - s for s, e in segments)
-    print(f"  -> total kept: {total_kept:.1f}s")
-    for i, (s, e) in enumerate(segments):
-        print(f"     [{i + 1:>3}] {s:7.2f} - {e:7.2f}   ({e - s:5.2f}s)")
-    print()
-
-    scale = int(args.resolution.lower().rstrip("p")) if args.resolution else None
-
-    print("Phase 2: cutting and concatenating...")
-    cut_and_concat(args.input, segments, output, video_bitrate=args.bitrate, scale=scale)
-
-    elapsed = time.time() - t0
-    print()
-    print(f"Done in {elapsed:.1f}s -> {output}")
-    return 0
+    return process_file(args.input, output, args)
 
 
 if __name__ == "__main__":
