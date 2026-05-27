@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
 from pathlib import Path
@@ -8,8 +9,19 @@ from pathlib import Path
 from cutter import cut_and_concat
 from detector import detect_segments
 
+CONFIG_PATH = Path(__file__).parent / "config.json"
+
+
+def load_config() -> dict:
+    if CONFIG_PATH.exists():
+        with open(CONFIG_PATH) as f:
+            return json.load(f)
+    return {}
+
 
 def main() -> int:
+    cfg = load_config()
+
     parser = argparse.ArgumentParser(
         description="Auto-trim a swimming video to only the parts containing a person."
     )
@@ -18,18 +30,20 @@ def main() -> int:
         "-o", "--output", type=Path, default=None,
         help="Output path (default: output/<input-stem>_trimmed.mp4)",
     )
-    parser.add_argument("--conf", type=float, default=0.25,
-                        help="YOLO confidence threshold (default 0.25)")
-    parser.add_argument("--sample-fps", type=float, default=1.0,
-                        help="Frames per second to sample for detection (default 1.0)")
-    parser.add_argument("--merge-gap", type=float, default=3.0,
-                        help="Merge hits separated by <= this many seconds (default 3.0)")
-    parser.add_argument("--min-segment", type=float, default=2.0,
-                        help="Drop segments shorter than this (seconds, default 2.0)")
-    parser.add_argument("--pad", type=float, default=1.5,
-                        help="Padding before/after each segment (seconds, default 1.5)")
-    parser.add_argument("--bitrate", type=str, default="8M",
-                        help="Output video bitrate (default 8M)")
+    parser.add_argument("--conf", type=float, default=cfg.get("conf", 0.25),
+                        help="YOLO confidence threshold")
+    parser.add_argument("--sample-fps", type=float, default=cfg.get("sample_fps", 1.0),
+                        help="Frames per second to sample for detection")
+    parser.add_argument("--merge-gap", type=float, default=cfg.get("merge_gap", 3.0),
+                        help="Merge hits separated by <= this many seconds")
+    parser.add_argument("--min-segment", type=float, default=cfg.get("min_segment", 2.0),
+                        help="Drop segments shorter than this (seconds)")
+    parser.add_argument("--pad", type=float, default=cfg.get("pad", 1.5),
+                        help="Padding before/after each segment (seconds)")
+    parser.add_argument("--bitrate", type=str, default=cfg.get("bitrate", "8M"),
+                        help="Output video bitrate")
+    parser.add_argument("--model", type=str, default=cfg.get("model", "yolov8m.pt"),
+                        help="YOLO model weights (yolov8n.pt/s.pt/m.pt/l.pt)")
 
     args = parser.parse_args()
 
@@ -52,6 +66,7 @@ def main() -> int:
         merge_gap=args.merge_gap,
         min_segment=args.min_segment,
         pad=args.pad,
+        model_name=args.model,
     )
     t_detect = time.time() - t0
     print(f"  -> found {len(segments)} segment(s) in {t_detect:.1f}s")

@@ -18,6 +18,7 @@ def detect_segments(
     min_segment: float = 2.0,
     pad: float = 1.5,
     batch_size: int = 16,
+    model_name: str = "yolov8m.pt",
 ) -> list[tuple[float, float]]:
     input_path = str(input_path)
 
@@ -32,7 +33,7 @@ def detect_segments(
     stride = max(1, int(round(source_fps / sample_fps)))
     sample_indices = list(range(0, total_frames, stride))
 
-    model = YOLO("yolov8n.pt")
+    model = YOLO(model_name)
 
     hit_times: list[float] = []
     batch_frames: list = []

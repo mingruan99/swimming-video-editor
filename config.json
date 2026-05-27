@@ -1,0 +1,9 @@
+{
+    "model": "yolov8m.pt",
+    "conf": 0.02,
+    "sample_fps": 1.0,
+    "merge_gap": 3.0,
+    "min_segment": 2.0,
+    "pad": 1.5,
+    "bitrate": "8M"
+}
