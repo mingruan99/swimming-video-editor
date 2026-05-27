@@ -40,10 +40,12 @@ def main() -> int:
                         help="Drop segments shorter than this (seconds)")
     parser.add_argument("--pad", type=float, default=cfg.get("pad", 1.5),
                         help="Padding before/after each segment (seconds)")
-    parser.add_argument("--bitrate", type=str, default=cfg.get("bitrate", "8M"),
+    parser.add_argument("--bitrate", type=str, default=cfg.get("bitrate", "2M"),
                         help="Output video bitrate")
     parser.add_argument("--model", type=str, default=cfg.get("model", "yolov8m.pt"),
                         help="YOLO model weights (yolov8n.pt/s.pt/m.pt/l.pt)")
+    parser.add_argument("--resolution", type=str, default=cfg.get("resolution", "480p"),
+                        help="Output resolution e.g. 480p, 720p, 1080p (default 480p)")
 
     args = parser.parse_args()
 
@@ -81,8 +83,10 @@ def main() -> int:
         print(f"     [{i + 1:>3}] {s:7.2f} - {e:7.2f}   ({e - s:5.2f}s)")
     print()
 
+    scale = int(args.resolution.lower().rstrip("p")) if args.resolution else None
+
     print("Phase 2: cutting and concatenating...")
-    cut_and_concat(args.input, segments, output, video_bitrate=args.bitrate)
+    cut_and_concat(args.input, segments, output, video_bitrate=args.bitrate, scale=scale)
 
     elapsed = time.time() - t0
     print()

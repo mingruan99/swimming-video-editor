@@ -9,7 +9,8 @@ def cut_and_concat(
     input_path: str | Path,
     segments: list[tuple[float, float]],
     output_path: str | Path,
-    video_bitrate: str = "8M",
+    video_bitrate: str = "2M",
+    scale: int | None = None,
 ) -> None:
     input_path = Path(input_path)
     output_path = Path(output_path)
@@ -35,6 +36,7 @@ def cut_and_concat(
                 "-map", "0:a:0?",
                 "-c:v", "h264_videotoolbox",
                 "-b:v", video_bitrate,
+                *(["-vf", f"scale=-2:{scale}"] if scale else []),
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-movflags", "+faststart",
